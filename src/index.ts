@@ -45,9 +45,24 @@ function parseArgs(): {
 
 async function startHttpServer(allowedDirs: string[], host: string, port: number) {
   const app = express();
+
+  const MCP_ALLOW_HEADERS = "Content-Type, Authorization, mcp-session-id, mcp-protocol-version, last-event-id";
+  const MCP_EXPOSE_HEADERS = "mcp-session-id, mcp-protocol-version, last-event-id";
+
+  app.use((_req: express.Request, res: express.Response, next: express.NextFunction) => {
+    res.header("Access-Control-Allow-Origin", "*");
+    res.header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
+    res.header("Access-Control-Allow-Headers", MCP_ALLOW_HEADERS);
+    res.header("Access-Control-Expose-Headers", MCP_EXPOSE_HEADERS);
+    if (_req.method === "OPTIONS") {
+      res.sendStatus(204);
+      return;
+    }
+    next();
+  });
+
   app.use(express.json());
 
-  // Multi-session management: each client gets its own transport + server
   const sessions = new Map<string, StreamableHTTPServerTransport>();
 
   const handleRequest = async (req: express.Request, res: express.Response) => {
@@ -55,10 +70,8 @@ async function startHttpServer(allowedDirs: string[], host: string, port: number
     let transport: StreamableHTTPServerTransport;
 
     if (sessionId && sessions.has(sessionId)) {
-      // Existing session
       transport = sessions.get(sessionId)!;
     } else if (!sessionId && req.method === "POST") {
-      // New session - create transport + server
       transport = new StreamableHTTPServerTransport({
         sessionIdGenerator: () => randomUUID(),
         onsessioninitialized: (id) => {
@@ -71,7 +84,6 @@ async function startHttpServer(allowedDirs: string[], host: string, port: number
       const server = createServer(allowedDirs);
       await server.connect(transport);
     } else {
-      // Invalid session ID or GET/DELETE without session
       res.status(400).json({ error: "Invalid or missing session ID" });
       return;
     }
