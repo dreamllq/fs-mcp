@@ -5,6 +5,7 @@ import * as path from "path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { FileServerContext } from "../types.js";
 import { validatePath } from "../utils/path-validation.js";
+import { isWindows } from "../utils/platform.js";
 
 export function registerGetFileInfoTool(
   server: McpServer,
@@ -46,7 +47,7 @@ export function registerGetFileInfoTool(
           type = "file";
         }
 
-        const permissions = (stat.mode & 0o777).toString(8);
+        const permissions = isWindows ? "Windows ACL" : (stat.mode & 0o777).toString(8);
 
         const lines: string[] = [
           `Path: ${validatedPath}`,
