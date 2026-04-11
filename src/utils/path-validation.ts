@@ -1,5 +1,6 @@
 import * as fs from "fs/promises";
 import * as path from "path";
+import { pathsEqual, pathStartsWith } from "../utils/platform.js";
 
 export async function validatePath(
   requestedPath: string,
@@ -84,8 +85,8 @@ export function isPathWithinAllowed(
       : normalizedDir + path.sep;
 
     if (
-      normalizedPath === normalizedDir ||
-      normalizedPath.startsWith(dirWithSep)
+      pathsEqual(normalizedPath, normalizedDir) ||
+      pathStartsWith(normalizedPath, dirWithSep)
     ) {
       return true;
     }
