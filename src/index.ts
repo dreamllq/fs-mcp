@@ -36,7 +36,7 @@ function parseArgs(): {
   if (allowedDirs.length === 0) {
     const envDirs = process.env.ALLOWED_DIRS;
     if (envDirs) {
-      allowedDirs.push(...envDirs.split(",").map((d) => d.trim()).filter(Boolean));
+      allowedDirs.push(...envDirs.split(/[,;]/).map((d) => d.trim().replace(/^['"]|['"]$/g, "")).filter(Boolean));
     }
   }
 
