@@ -10,6 +10,8 @@ interface TreeNode {
   name: string;
   type: "file" | "directory";
   children?: TreeNode[];
+  /** Indicates that this directory has further children that were not explored due to maxDepth limit */
+  _truncated?: boolean;
 }
 
 async function buildTree(
@@ -19,7 +21,8 @@ async function buildTree(
   currentDepth: number,
   excludePatterns: string[],
 ): Promise<TreeNode[]> {
-  if (currentDepth >= maxDepth) {
+  const unlimited = maxDepth === -1;
+  if (!unlimited && currentDepth >= maxDepth) {
     return [];
   }
 
@@ -41,18 +44,28 @@ async function buildTree(
 
     if (entry.isDirectory()) {
       const childPath = path.join(dirPath, entry.name);
-      const children = await buildTree(
-        childPath,
-        rootPath,
-        maxDepth,
-        currentDepth + 1,
-        excludePatterns,
-      );
-      nodes.push({
-        name: entry.name,
-        type: "directory",
-        children,
-      });
+      const atLimit = !unlimited && currentDepth + 1 >= maxDepth;
+      if (atLimit) {
+        nodes.push({
+          name: entry.name,
+          type: "directory",
+          children: [],
+          _truncated: true,
+        });
+      } else {
+        const children = await buildTree(
+          childPath,
+          rootPath,
+          maxDepth,
+          currentDepth + 1,
+          excludePatterns,
+        );
+        nodes.push({
+          name: entry.name,
+          type: "directory",
+          children,
+        });
+      }
     } else if (entry.isFile()) {
       nodes.push({
         name: entry.name,
@@ -86,8 +99,8 @@ export function registerDirectoryTreeTool(
         maxDepth: z
           .number()
           .optional()
-          .default(10)
-          .describe("Maximum depth to traverse (default: 10)"),
+          .default(3)
+          .describe("Maximum depth to traverse (default: 3, -1 for unlimited, not recommended to use -1 upfront)"),
         excludePatterns: z
           .array(z.string())
           .optional()
@@ -102,7 +115,7 @@ export function registerDirectoryTreeTool(
           context.allowedDirectories,
         );
 
-        const maxDepth = (args.maxDepth as number) ?? 10;
+        const maxDepth = (args.maxDepth as number) ?? 3;
         const excludePatterns = (args.excludePatterns as string[]) ?? [];
 
         const stat = await fs.stat(validatedPath);

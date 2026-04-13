@@ -80,7 +80,10 @@ describe("registerDirectoryTreeTool", () => {
     const server = createMockServer();
     registerDirectoryTreeTool(server, context);
 
-    const result = (await capturedCallback!({ path: tmpDir })) as {
+    const result = (await capturedCallback!({
+      path: tmpDir,
+      maxDepth: -1,
+    })) as {
       content: Array<{ type: string; text: string }>;
     };
 
@@ -122,7 +125,7 @@ describe("registerDirectoryTreeTool", () => {
     expect(file1).not.toHaveProperty("children");
   });
 
-  it("respects maxDepth limit", async () => {
+  it("respects maxDepth limit with _truncated flag", async () => {
     const server = createMockServer();
     registerDirectoryTreeTool(server, context);
 
@@ -140,8 +143,61 @@ describe("registerDirectoryTreeTool", () => {
       (c: { name: string }) => c.name === "deep",
     );
 
-    // deep is at depth 2 relative to root, so its children should not be explored
+    // deep is at depth 2 relative to root, so its children should be truncated
     expect(deep.children).toEqual([]);
+    expect(deep._truncated).toBe(true);
+  });
+
+  it("defaults maxDepth to 3", async () => {
+    const server = createMockServer();
+    registerDirectoryTreeTool(server, context);
+
+    const result = (await capturedCallback!({
+      path: tmpDir,
+    })) as { content: Array<{ type: string; text: string }> };
+
+    const tree = JSON.parse(result.content[0].text);
+
+    // depth 0: root, depth 1: subdir1, depth 2: deep, depth 3: deeper
+    // default depth 3 means deeper's children should be truncated
+    const sub1 = tree.children.find(
+      (c: { name: string }) => c.name === "subdir1",
+    );
+    const deep = sub1.children.find(
+      (c: { name: string }) => c.name === "deep",
+    );
+    const deeper = deep.children.find(
+      (c: { name: string }) => c.name === "deeper",
+    );
+    expect(deeper._truncated).toBe(true);
+    expect(deeper.children).toEqual([]);
+  });
+
+  it("supports maxDepth -1 for unlimited traversal", async () => {
+    const server = createMockServer();
+    registerDirectoryTreeTool(server, context);
+
+    const result = (await capturedCallback!({
+      path: tmpDir,
+      maxDepth: -1,
+    })) as { content: Array<{ type: string; text: string }> };
+
+    const tree = JSON.parse(result.content[0].text);
+
+    const sub1 = tree.children.find(
+      (c: { name: string }) => c.name === "subdir1",
+    );
+    const deep = sub1.children.find(
+      (c: { name: string }) => c.name === "deep",
+    );
+    const deeper = deep.children.find(
+      (c: { name: string }) => c.name === "deeper",
+    );
+
+    // With -1, all levels should be fully explored
+    expect(deeper._truncated).toBeUndefined();
+    expect(deeper.children).toHaveLength(1);
+    expect(deeper.children[0].name).toBe("level4.txt");
   });
 
   it("excludes entries matching exclude patterns", async () => {
